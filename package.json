@@ -1,0 +1,24 @@
+{
+  "name": "ftc-team-match-time-finder",
+  "version": "1.0.0",
+  "description": "This is a project that allows you to find and easily display competition times for a specific team and share that information with others",
+  "homepage": "https://github.com/dogarethebest/FTC-team-match-time-finder#readme",
+  "bugs": {
+    "url": "https://github.com/dogarethebest/FTC-team-match-time-finder/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dogarethebest/FTC-team-match-time-finder.git"
+  },
+  "license": "MIT",
+  "author": "",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "api_testing": "node backend/api_testing.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "yaml": "^2.9.1"
+  }
+}
