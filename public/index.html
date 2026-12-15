@@ -1,0 +1,137 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FTC Event Tracker</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-icon">FTC</span>
+            <span>EVENT TRACKER</span>
+        </div>
+        <div class="connection">
+            <span class="status-dot"></span>
+            API CONNECTED
+        </div>
+    </header>
+
+    <main>
+        <section class="search-section">
+            <div>
+                <p class="eyebrow">FIRST TECH CHALLENGE</p>
+                <h1>Team Event Tracker</h1>
+                <p class="subtitle">Your team's upcoming competitions, all in one place.</p>
+            </div>
+
+            <form id="team-form">
+                <label for="team-number">TEAM NUMBER</label>
+                <div class="search-input">
+                    <input
+                        id="team-number"
+                        type="number"
+                        value="32419"
+                        min="1"
+                        placeholder="Enter team number"
+                        required
+                    >
+                    <button type="submit">Load team</button>
+                </div>
+            </form>
+        </section>
+
+        <div id="loading" class="message hidden">
+            Loading team events...
+        </div>
+
+        <div id="error" class="error hidden"></div>
+
+        <section id="content" class="hidden">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">UPCOMING COMPETITION</p>
+                    <h2 id="team-title">Team 32419</h2>
+                </div>
+                <span id="event-count" class="count"></span>
+            </div>
+
+            <section class="featured-event">
+                <div class="featured-header">
+                    <span class="live-indicator"></span>
+                    <span id="event-status">NEXT EVENT</span>
+                </div>
+
+                <h2 id="event-name">Event name</h2>
+                <p id="event-location" class="event-location"></p>
+
+                <div class="event-dates">
+                    <div>
+                        <span>START</span>
+                        <strong id="event-start">--</strong>
+                    </div>
+                    <div>
+                        <span>END</span>
+                        <strong id="event-end">--</strong>
+                    </div>
+                </div>
+
+                <div class="stream-container">
+                    <iframe
+                        id="stream-player"
+                        title="FTC Event Livestream"
+                        allow="autoplay; encrypted-media; picture-in-picture"
+                        allowfullscreen>
+                    </iframe>
+
+                    <p id="stream-message">Loading livestream...</p>
+
+                    <a
+                        id="stream-link"
+                        class="hidden"
+                        target="_blank"
+                        rel="noopener noreferrer">
+                        Watch livestream on YouTube
+                    </a>
+                </div>
+            </section>
+
+            <section class="schedule-section">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">MATCH INFORMATION</p>
+                        <h2>Team schedule</h2>
+                    </div>
+                    <button id="refresh-schedule" class="secondary-button">
+                        Refresh schedule
+                    </button>
+                </div>
+
+                <div id="match-schedule" class="match-list">
+                    <p class="muted">Select an event to load its schedule.</p>
+                </div>
+            </section>
+
+            <section class="all-events-section">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">COMPETITION HISTORY</p>
+                        <h2>All team events</h2>
+                    </div>
+                </div>
+
+                <div id="all-events" class="events-list"></div>
+            </section>
+        </section>
+
+        <footer>
+            FTC Event Tracker · Powered by the FIRST API
+            <span id="last-updated"></span>
+        </footer>
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>

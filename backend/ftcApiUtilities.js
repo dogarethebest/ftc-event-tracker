@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import YAML from 'yaml';
 import path from 'node:path';
 
-const configpath = pathresolve("./.env");
+const configpath = path.resolve("./.env");
+const config = YAML.parse(fs.readFileSync(configpath, 'utf8'));
 
 async function base(path,baseurl="https://ftc-api.firstinspires.org/v2.0/2026") {
-    const config = YAML.parse(fs.readFileSync(configpath, 'utf8'));
     const key = config.apiKey;
     const response = await fetch(baseurl+path, {
       method: 'GET',
@@ -26,10 +26,8 @@ async function getPlayoffTeamSchedule(eventCode, teamnumber){
 }
 
 const ftcApi = {
-  base,
-  getTeamEvents,
-  getQualTeamSchedule,
-  getPlayoffTeamSchedule
+    getTeamEvents,
+    getQualTeamSchedule,
+    getPlayoffTeamSchedule
 };
-
 export default ftcApi;
