@@ -27,7 +27,19 @@ const CACHE_DEFAULTS = {
         maximumTTL: 2592000
     }
 };
+function getEventStart(event) {
+    if (!event?.dateStart) return null;
 
+    const date = new Date(event.dateStart);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function getEventEnd(event) {
+    if (!event?.dateEnd) return null;
+
+    const date = new Date(event.dateEnd);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
 function getCacheSettings() {
     return {
         ...CACHE_DEFAULTS,
