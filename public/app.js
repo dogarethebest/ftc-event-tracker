@@ -11,6 +11,7 @@ let teamEvents = [];
 
 let teamLoadId = 0;
 let scheduleLoadId = 0;
+let schedulePollTimer = null;
 
 let turnstileEnabled = false;
 let turnstileToken = null;
@@ -22,7 +23,8 @@ let submitting = false;
 let initialUrlConfig = null;
 let initialLoadStarted = false;
 
-const MIN_LOADING_TIME = 750;
+
+const MIN_LOADING_TIME = 20000;
 
 function generateQRCode(url) {
     const container = $('qrcode');
@@ -562,14 +564,191 @@ function displayStream(event) {
     message.textContent =
         'No livestream URL is currently available for this event.';
 }
+// -------------------------
+// Match schedule polling
+// -------------------------
+
+// FIRST may provide a date without a competition start time.
+// Use 8 AM local time as a fallback in that case.
+const DEFAULT_EVENT_START_HOUR = 8;
+
+function getScheduleStart(event) {
+    const value = event?.startTime || event?.dateStart;
+
+    if (!value) return null;
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        const date = new Date(
+            `${value}T${String(DEFAULT_EVENT_START_HOUR).padStart(2, '0')}:00:00`
+        );
+
+        return Number.isNaN(date.getTime()) ? null : date;
+    }
+
+    return parseDate(value);
+}
+
+function getScheduleEnd(event) {
+    const value = event?.dateEnd;
+
+    if (!value) return null;
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        const date = new Date(`${value}T23:59:59`);
+        return Number.isNaN(date.getTime()) ? null : date;
+    }
+
+    return parseDate(value);
+}
+
+function getSchedulePollInterval(event) {
+    const start = getScheduleStart(event);
+
+    if (!start) return 30 * 60 * 1000;
+
+    const difference = start.getTime() - Date.now();
+
+    // More than one hour before competition.
+    if (difference > 60 * 60 * 1000) {
+        return 30 * 60 * 1000;
+    }
+
+    // Within one hour before competition.
+    if (difference > 0) {
+        return 10 * 60 * 1000;
+    }
+
+    // First hour after competition starts.
+    if (Date.now() - start.getTime() < 60 * 60 * 1000) {
+        return 5 * 60 * 1000;
+    }
+
+    // One hour or more after competition starts.
+    return 2 * 60 * 1000;
+}
+
+function stopSchedulePolling() {
+    if (schedulePollTimer !== null) {
+        clearTimeout(schedulePollTimer);
+        schedulePollTimer = null;
+    }
+}
+
+function renderScheduleLoading(title, description) {
+    const container = $('match-schedule');
+
+    const panel = createElement('div', 'schedule-wait-state');
+    const heading = createElement('strong', 'schedule-wait-title', title);
+    const detail = createElement(
+        'p',
+        'muted schedule-wait-description',
+        description
+    );
+
+    // Original Uiverse.io loader by Admin12121.
+    const loaderContainer = createElement(
+        'div',
+        'schedule-wait-visual'
+    );
+
+    const loader = document.createElement('div');
+    loader.className = 'schedule-loader';
+    loader.setAttribute('role', 'status');
+    loader.setAttribute('aria-label', 'Checking match schedule');
+    loader.innerHTML = `
+        <div class="wheel"></div>
+        <div class="hamster">
+            <div class="hamster__body">
+                <div class="hamster__head">
+                    <div class="hamster__ear"></div>
+                    <div class="hamster__eye"></div>
+                    <div class="hamster__nose"></div>
+                </div>
+                <div class="hamster__limb hamster__limb--fr"></div>
+                <div class="hamster__limb hamster__limb--fl"></div>
+                <div class="hamster__limb hamster__limb--br"></div>
+                <div class="hamster__limb hamster__limb--bl"></div>
+                <div class="hamster__tail"></div>
+            </div>
+        </div>
+        <div class="spoke"></div>
+    `;
+    loader.className = 'wheel-and-hamster';
+    loader.setAttribute('role', 'img');
+    loader.setAttribute('aria-label', 'Hamster running in a wheel while checking the match schedule');
+
+
+    loaderContainer.append(loader);
+
+    // Animated progress bar.
+    const progress = createElement(
+        'div',
+        'schedule-loading-bar'
+    );
+
+    const progressFill = createElement(
+        'div',
+        'schedule-loading-bar-fill'
+    );
+
+    progress.setAttribute('role', 'progressbar');
+    progress.setAttribute('aria-label', 'Checking match schedule');
+
+    progress.append(progressFill);
+
+    panel.append(
+        heading,
+        detail,
+        loaderContainer,
+        progress
+    );
+
+    container.replaceChildren(panel);
+}
+
+function queueScheduleCheck(eventCode, event) {
+    stopSchedulePolling();
+
+    if (!event || currentEvent?.code !== eventCode) return;
+
+    const end = getScheduleEnd(event);
+
+    // Stop checking after the event finishes.
+    if (end && Date.now() > end.getTime()) {
+        $('match-schedule').replaceChildren(
+            createElement(
+                'p',
+                'muted',
+                'The event has ended. No match schedule was published.'
+            )
+        );
+
+        return;
+    }
+
+    const interval = getSchedulePollInterval(event);
+    const minutes = Math.round(interval / 60000);
+
+    renderScheduleLoading(
+        'Match schedules not posted yet',
+        `Automatically checking FIRST again in ${minutes} minutes.`
+    );
+
+    schedulePollTimer = setTimeout(() => {
+        if (currentEvent?.code === eventCode) {
+            loadSchedule();
+        }
+    }, interval);
+}
 
 // -------------------------
 // API
 // -------------------------
 
-async function apiRequest(url) {
+async function apiRequest(url, options = {}) {
     const response = await fetch(url, {
-        credentials: 'include'
+        credentials: 'include',
+        ...options
     });
 
     let data;
@@ -964,14 +1143,17 @@ function renderMatchCard(match, eventCode, teamNumber) {
 async function loadSchedule() {
     if (!currentEvent || !currentTeam) return;
 
+    stopSchedulePolling();
+
     const loadId = ++scheduleLoadId;
-
-    const container = $('match-schedule');
-    const eventCode = currentEvent.code;
+    const event = currentEvent;
+    const eventCode = event.code;
     const teamNumber = currentTeam;
+    const container = $('match-schedule');
 
-    container.replaceChildren(
-        createElement('p', 'muted', 'Loading match schedule...')
+    renderScheduleLoading(
+        'Checking FIRST for match schedules...',
+        'Looking for published qualification and playoff match times.'
     );
 
     try {
@@ -980,26 +1162,29 @@ async function loadSchedule() {
             teamNumber
         });
 
+        // Always bypass browser caching for schedule checks.
         const [qualResult, playoffResult] = await Promise.allSettled([
-            apiRequest(`${API}/schedule/qual?${params}`),
-            apiRequest(`${API}/schedule/playoff?${params}`)
+            apiRequest(`${API}/schedule/qual?${params}`, {
+                cache: 'no-store'
+            }),
+            apiRequest(`${API}/schedule/playoff?${params}`, {
+                cache: 'no-store'
+            })
         ]);
 
+        // Ignore responses belonging to an old event or team.
         if (
             loadId !== scheduleLoadId ||
             currentEvent?.code !== eventCode ||
             String(currentTeam) !== String(teamNumber)
         ) return;
 
-        container.replaceChildren();
-
         const matches = [];
 
         for (const result of [qualResult, playoffResult]) {
-            if (result.status !== 'fulfilled') continue;
-
-            const schedule = result.value.schedule || [];
-            matches.push(...schedule);
+            if (result.status === 'fulfilled') {
+                matches.push(...(result.value.schedule || []));
+            }
         }
 
         const rejected = [qualResult, playoffResult].find(
@@ -1007,15 +1192,16 @@ async function loadSchedule() {
         );
 
         if (
-            rejected?.reason?.message?.includes('security session expired')
+            rejected?.reason?.message?.toLowerCase().includes(
+                'security session expired'
+            )
         ) {
-            container.append(
-                createElement(
-                    'p',
-                    'muted',
-                    rejected.reason.message
-                )
+            stopSchedulePolling();
+
+            container.replaceChildren(
+                createElement('p', 'muted', rejected.reason.message)
             );
+
             return;
         }
 
@@ -1030,19 +1216,22 @@ async function loadSchedule() {
             new Date(a.startTime) - new Date(b.startTime)
         );
 
+        // No published matches yet: schedule another check.
         if (!uniqueMatches.length) {
-            container.append(
-                createElement(
-                    'p',
-                    'muted',
-                    'No match schedule is currently available.'
-                )
-            );
+            queueScheduleCheck(eventCode, event);
             return;
         }
 
+        // Schedule is available. Stop polling and display it.
+        stopSchedulePolling();
+        container.replaceChildren();
+
         for (const match of uniqueMatches) {
-            const card = renderMatchCard(match, eventCode, teamNumber);
+            const card = renderMatchCard(
+                match,
+                eventCode,
+                teamNumber
+            );
 
             if (card) container.append(card);
         }
@@ -1060,15 +1249,23 @@ async function loadSchedule() {
     } catch (error) {
         if (loadId !== scheduleLoadId) return;
 
-        container.replaceChildren();
-
-        container.append(
-            createElement(
-                'p',
-                'muted',
-                `Unable to load schedule: ${error.message}`
+        if (
+            error.message?.toLowerCase().includes(
+                'security session expired'
             )
-        );
+        ) {
+            stopSchedulePolling();
+
+            container.replaceChildren(
+                createElement('p', 'muted', error.message)
+            );
+
+            return;
+        }
+
+        console.error('Unable to load match schedule:', error);
+
+        queueScheduleCheck(eventCode, event);
     }
 }
 
@@ -1083,6 +1280,8 @@ async function loadTeam(
 ) {
     const loadId = ++teamLoadId;
     const loadingStartedAt = Date.now();
+
+    stopSchedulePolling();
 
     currentTeam = teamNumber;
     currentEvent = null;
