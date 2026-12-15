@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import YAML from 'yaml';
 import path from 'node:path';
+import logging from './loging.js';
 
 const configpath = path.resolve("./.env");
 const config = YAML.parse(fs.readFileSync(configpath, 'utf8'));
@@ -13,6 +14,7 @@ async function base(path,baseurl="https://ftc-api.firstinspires.org/v2.0/2026") 
         'Authorization': "Basic "+key,
       }
     });
+    logging('info', `API Request: ${baseurl}${path} - Status: ${response.status}`);
     return await response.json();
 }
 async function getTeamEvents(teamnumber) {  
