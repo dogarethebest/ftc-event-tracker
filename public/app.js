@@ -19,6 +19,9 @@ let turnstileSessionVerified = false;
 let turnstileReady = false;
 let submitting = false;
 
+let initialUrlConfig = null;
+let initialLoadStarted = false;
+
 const MIN_LOADING_TIME = 750;
 
 function generateQRCode(url) {
@@ -143,8 +146,11 @@ async function initializeTurnstile() {
 
     turnstileEnabled = config.enabled;
 
+    const container = $('turnstile-container');
+
     if (!turnstileEnabled) {
         turnstileReady = true;
+        container.classList.add('hidden');
         return;
     }
 
@@ -152,11 +158,7 @@ async function initializeTurnstile() {
         throw new Error('Turnstile site key is missing.');
     }
 
-    const container = $('turnstile-container');
-
-    if (!container) {
-        throw new Error('Turnstile container is missing.');
-    }
+    container.classList.remove('hidden');
 
     await new Promise((resolve, reject) => {
         let attempts = 0;
@@ -169,9 +171,33 @@ async function initializeTurnstile() {
                         {
                             sitekey: config.siteKey,
 
-                            callback: token => {
+                            callback: async token => {
                                 turnstileToken = token;
                                 $('error').classList.add('hidden');
+
+                                try {
+                                    await verifyTurnstile();
+
+                                    // CAPTCHA is verified; remove it.
+                                    container.classList.add('hidden');
+
+                                    // Continue the initial URL-based load.
+                                    if (
+                                        initialUrlConfig?.team &&
+                                        !initialLoadStarted
+                                    ) {
+                                        initialLoadStarted = true;
+
+                                        await loadTeam(
+                                            initialUrlConfig.team,
+                                            initialUrlConfig.event,
+                                            false
+                                        );
+                                    }
+                                } catch (error) {
+                                    showError(error.message);
+                                    console.error(error);
+                                }
                             },
 
                             'expired-callback': () => {
@@ -180,6 +206,7 @@ async function initializeTurnstile() {
 
                             'error-callback': () => {
                                 turnstileToken = null;
+
                                 showError(
                                     'Turnstile encountered an error. Please try again.'
                                 );
@@ -189,6 +216,7 @@ async function initializeTurnstile() {
 
                     turnstileReady = true;
                     resolve();
+
                 } catch (error) {
                     reject(error);
                 }
@@ -214,7 +242,6 @@ async function initializeTurnstile() {
 
 async function verifyTurnstile() {
     if (!turnstileEnabled) return true;
-
     if (turnstileSessionVerified) return true;
 
     if (!turnstileToken) {
@@ -224,7 +251,6 @@ async function verifyTurnstile() {
     }
 
     const token = turnstileToken;
-
     turnstileToken = null;
 
     try {
@@ -247,8 +273,7 @@ async function verifyTurnstile() {
 
         turnstileSessionVerified = true;
 
-        resetTurnstile();
-
+        // Do not reset the widget after successful verification.
         return true;
 
     } catch (error) {
@@ -1229,25 +1254,32 @@ window.addEventListener('popstate', () => {
 
 async function initializeApp() {
     try {
+        // Read the URL before initializing CAPTCHA.
+        initialUrlConfig = readUrlConfig();
+
+        teamInput.value = initialUrlConfig.team;
+
+        // Prevent application data requests until CAPTCHA is ready.
+        $('loading').classList.add('hidden');
+        $('content').classList.add('hidden');
+
         await initializeTurnstile();
 
-        const initialConfig = readUrlConfig();
-
-        teamInput.value = initialConfig.team;
-
+        // Turnstile enabled: its callback continues the initial load.
         if (turnstileEnabled) {
-            // Do not call protected endpoints until verification succeeds.
-            $('loading').classList.add('hidden');
-            $('content').classList.add('hidden');
-
             return;
         }
 
-        await loadTeam(
-            initialConfig.team,
-            initialConfig.event,
-            false
-        );
+        // Turnstile disabled: load directly from URL.
+        if (initialUrlConfig.team) {
+            initialLoadStarted = true;
+
+            await loadTeam(
+                initialUrlConfig.team,
+                initialUrlConfig.event,
+                false
+            );
+        }
 
     } catch (error) {
         showError(
