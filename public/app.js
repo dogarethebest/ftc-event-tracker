@@ -21,6 +21,95 @@ let submitting = false;
 
 const MIN_LOADING_TIME = 750;
 
+function generateQRCode(url) {
+    const container = $('qrcode');
+
+    container.replaceChildren();
+
+    new QRCode(container, {
+        text: url,
+        width: 256,
+        height: 256,
+        colorDark: '#000000',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.H
+    });
+}
+
+// -------------------------
+// QR code sharing
+// -------------------------
+
+const qrModal = $('qr-modal');
+
+$('qr-button').addEventListener('click', () => {
+    if (typeof QRCode === 'undefined') {
+        showError('QR code generator failed to load.');
+        return;
+    }
+
+    generateQRCode(window.location.href);
+    qrModal.classList.remove('hidden');
+});
+
+$('close-qr').addEventListener('click', () => {
+    qrModal.classList.add('hidden');
+});
+
+qrModal.addEventListener('click', event => {
+    if (event.target === qrModal) {
+        qrModal.classList.add('hidden');
+    }
+});
+
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+        qrModal.classList.add('hidden');
+    }
+});
+
+$('download-qr').addEventListener('click', () => {
+    const container = $('qrcode');
+    const canvas = container.querySelector('canvas');
+    const image = container.querySelector('img');
+
+    let imageUrl;
+
+    if (canvas) {
+        imageUrl = canvas.toDataURL('image/png');
+    } else if (image?.src) {
+        imageUrl = image.src;
+    } else {
+        return;
+    }
+
+    const link = document.createElement('a');
+    link.download = 'ftc-event-tracker-qr.png';
+    link.href = imageUrl;
+    link.click();
+});
+
+document.querySelector('.shareButton').addEventListener('click', async () => {
+    const shareData = {
+        title: 'FTC Event Tracker',
+        text: 'View our FTC team events and match schedule.',
+        url: window.location.href
+    };
+
+    try {
+        if (navigator.share) {
+            await navigator.share(shareData);
+        } else {
+            await navigator.clipboard.writeText(window.location.href);
+            alert('Link copied to clipboard!');
+        }
+    } catch (error) {
+        if (error.name !== 'AbortError') {
+            console.error('Unable to share:', error);
+        }
+    }
+});
+
 function delay(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }

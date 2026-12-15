@@ -7,7 +7,9 @@
     <title>FTC Event Tracker</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
+
 <body>
     <header class="topbar">
         <div class="brand">
@@ -15,7 +17,47 @@
             <span>EVENT TRACKER</span>
         </div>
 
+        <div class="header-actions">
+            <button class="shareButton" type="button">
+                <svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" class="icon">
+                    <path d="M307 34.8c-11.5 5.1-19 16.6-19 29.2v64H176C78.8 128 0 206.8 0 304C0 417.3 81.5 467.9 100.2 478.1c2.5 1.4 5.3 1.9 8.1 1.9c10.9 0 19.7-8.9 19.7-19.7c0-7.5-4.3-14.4-9.8-19.5C108.8 431.9 96 414.4 96 384c0-53 43-96 96-96h96v64c0 12.6 7.4 24.1 19 29.2s25 3 34.4-5.4l160-144c6.7-6.1 10.6-14.7 10.6-23.8s-3.8-17.7-10.6-23.8l-160-144c-9.4-8.5-22.9-10.6-34.4-5.4z"></path>
+                </svg>
+                Share
+            </button>
+
+
+            <button class="qrButton" type="button" id="qr-button">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"
+                    class="icon" aria-hidden="true">
+                    <g fill="none" stroke="currentColor" stroke-width="1.8"
+                    stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="7" height="7" rx="1"/>
+                        <rect x="14" y="3" width="7" height="7" rx="1"/>
+                        <rect x="3" y="14" width="7" height="7" rx="1"/>
+                        <path d="M14 14h3v3h-3z M20 14v2 M17 20h4 M20 18v3"/>
+                    </g>
+                </svg>
+                QR Code
+            </button>
+
+        </div>
     </header>
+
+    <!-- QR Code Modal -->
+    <div id="qr-modal" class="qr-modal hidden">
+        <div class="qr-modal-content">
+            <button type="button" id="close-qr" class="qr-close" aria-label="Close QR code">&times;</button>
+
+            <h3>Share with QR Code</h3>
+            <p>Scan this code to open the current event tracker.</p>
+
+            <div id="qrcode"></div>
+
+            <button type="button" id="download-qr">
+                Download QR Code
+            </button>
+        </div>
+    </div>
 
     <main>
         <section class="search-section">
@@ -27,6 +69,7 @@
 
             <form id="team-form">
                 <label for="team-number">TEAM NUMBER</label>
+
                 <div class="search-input">
                     <input
                         id="team-number"
@@ -36,13 +79,13 @@
                         placeholder="Enter team number"
                         required
                     >
+
                     <div id="turnstile-container"></div>
+
                     <button type="submit">Load team</button>
                 </div>
             </form>
         </section>
-
-
 
         <div id="loading" class="message hidden">
             <div class="loading-content">
@@ -71,6 +114,7 @@
                 <div>
                     <h2 id="team-title">Team 32419</h2>
                 </div>
+
                 <span id="event-count" class="count"></span>
             </div>
 
@@ -81,7 +125,9 @@
                 </div>
 
                 <h2 id="event-name">Event name</h2>
+
                 <p id="event-location" class="event-location"></p>
+
                 <div id="directions-links" class="directions-links"></div>
 
                 <div class="event-dates">
@@ -89,6 +135,7 @@
                         <span>START</span>
                         <strong id="event-start">--</strong>
                     </div>
+
                     <div>
                         <span>END</span>
                         <strong id="event-end">--</strong>
@@ -121,6 +168,7 @@
                         <p class="eyebrow">MATCH INFORMATION</p>
                         <h2>Team schedule</h2>
                     </div>
+
                     <button id="refresh-schedule" class="secondary-button">
                         Refresh schedule
                     </button>
@@ -142,12 +190,13 @@
                 <div id="all-events" class="events-list"></div>
             </section>
         </section>
+
         <footer>
-        <div class="footer-info">
-            <span>FTC Event Tracker · Powered by the FIRST API</span>
-            <span>made and maintained by Nicholas</span>
-            <span id="last-updated"></span>
-        </div>
+            <div class="footer-info">
+                <span>FTC Event Tracker · Powered by the FIRST API</span>
+                <span>made and maintained by Nicholas</span>
+                <span id="last-updated"></span>
+            </div>
 
             <!-- From Uiverse.io by aguerquin -->
             <a
@@ -173,6 +222,7 @@
             </a>
         </footer>
     </main>
+
     <script src="app.js"></script>
 </body>
 </html>

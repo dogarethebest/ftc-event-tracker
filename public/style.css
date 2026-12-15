@@ -1150,3 +1150,170 @@ footer {
     gap: 6px;
     text-align: left;
 }
+/* From Uiverse.io by SalladShooter */
+
+.shareButton {
+    cursor: pointer;
+    padding: 1em;
+    font-size: 1em;
+    width: 7em;
+    aspect-ratio: 1 / 0.25;
+    color: white;
+    background: #212121;
+    background-size: cover;
+    background-blend-mode: overlay;
+    border-radius: 0.5em;
+    outline: 0.1em solid #353535;
+    border: 0;
+    box-shadow: 0 0 1em 1em rgba(0, 0, 0, 0.1);
+    transition: all 0.3s ease-in-out;
+    position: relative;
+}
+
+.shareButton:hover {
+    transform: scale(1.1);
+    box-shadow: 0 0 1em 0.45em rgba(0, 0, 0, 0.1);
+    background: radial-gradient(
+        circle at bottom,
+        rgba(50, 100, 180, 0.5) 10%,
+        #212121 70%
+    );
+    outline: 0;
+}
+
+.shareButton .icon {
+    fill: white;
+    width: 1em;
+    aspect-ratio: 1;
+    margin: auto;
+    transform: translate(-35%, 10%);
+}
+
+/* -------------------------
+   QR Code sharing
+------------------------- */
+
+.qrButton {
+    cursor: pointer;
+    padding: 1em;
+    font-size: 1em;
+    color: white;
+    background: #212121;
+    border: 1px solid #353535;
+    border-radius: 0.5em;
+    transition: all 0.3s ease-in-out;
+}
+
+.qrButton:hover {
+    background: #303030;
+    transform: scale(1.05);
+}
+
+.qr-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.75);
+}
+
+.qr-modal.hidden {
+    display: none;
+}
+
+.qr-modal-content {
+    position: relative;
+    width: min(90%, 360px);
+    padding: 28px;
+    text-align: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+.qr-modal-content p {
+    color: var(--muted);
+}
+
+#qrcode {
+    display: flex;
+    justify-content: center;
+    margin: 24px auto;
+    padding: 12px;
+    width: fit-content;
+    background: white;
+    border-radius: 8px;
+}
+
+#qrcode img,
+#qrcode canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+.qr-close {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font-size: 26px;
+    cursor: pointer;
+}
+
+#download-qr {
+    padding: 10px 18px;
+    color: white;
+    background: var(--accent);
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+/* Header button layout */
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+/* Header buttons */
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.qrButton .icon {
+    width: 1em;
+    height: 1em;
+    margin-right: 5px;
+    vertical-align: middle;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 32;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+@media (max-width: 650px) {
+    .header-actions {
+        gap: 7px;
+    }
+
+    .shareButton,
+    .qrButton {
+        padding: 0.7em 0.8em;
+        font-size: 0.85em;
+    }
+
+    .shareButton {
+        width: 6.5em;
+    }
+}
