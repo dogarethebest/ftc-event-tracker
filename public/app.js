@@ -9,6 +9,118 @@ let currentTeam = null;
 let currentEvent = null;
 let teamEvents = [];
 
+let teamLoadId = 0;
+let scheduleLoadId = 0;
+
+let turnstileEnabled = false;
+let turnstileToken = null;
+let turnstileWidgetId = null;
+
+async function initializeTurnstile() {
+    try {
+        const config = await apiRequest(`${API}/Turnstile`);
+
+        turnstileEnabled = config.enabled;
+
+        if (!turnstileEnabled) return;
+
+        if (!config.siteKey) {
+            throw new Error('Turnstile site key is missing.');
+        }
+
+        const container = $('turnstile-container');
+
+        if (!container) return;
+
+        const renderWidget = () => {
+            if (!window.turnstile) {
+                setTimeout(renderWidget, 100);
+                return;
+            }
+
+            turnstileWidgetId = window.turnstile.render(container, {
+                sitekey: config.siteKey,
+
+                callback: token => {
+                    turnstileToken = token;
+                },
+
+                'expired-callback': () => {
+                    turnstileToken = null;
+                },
+
+                'error-callback': () => {
+                    turnstileToken = null;
+                }
+            });
+        };
+
+        renderWidget();
+
+    } catch (error) {
+        console.error('Turnstile initialization failed:', error);
+    }
+}
+// -------------------------
+// URL configuration
+// -------------------------
+
+function readUrlConfig() {
+    const params = new URLSearchParams(window.location.search);
+
+    return {
+        team: params.get('team') || teamInput.value || '32419',
+        event: params.get('event'),
+        view: params.get('view') || 'schedule',
+        filters: params.getAll('filter'),
+        sort: params.get('sort') || 'time',
+        order: params.get('order') || 'asc',
+        collapsed: params.getAll('collapsed'),
+        expanded: params.getAll('expanded')
+    };
+}
+
+function updateUrlConfig(config, push = false) {
+    const params = new URLSearchParams();
+
+    if (config.team) params.set('team', config.team);
+    if (config.event) params.set('event', config.event);
+    if (config.view) params.set('view', config.view);
+
+    if (config.sort) params.set('sort', config.sort);
+    if (config.order) params.set('order', config.order);
+
+    for (const filter of config.filters || []) {
+        params.append('filter', filter);
+    }
+
+    for (const match of config.collapsed || []) {
+        params.append('collapsed', match);
+    }
+
+    for (const match of config.expanded || []) {
+        params.append('expanded', match);
+    }
+
+    const query = params.toString();
+
+    const url = query
+        ? `${window.location.pathname}?${query}${window.location.hash}`
+        : window.location.pathname + window.location.hash;
+
+    if (push) {
+        history.pushState({}, '', url);
+    } else {
+        history.replaceState({}, '', url);
+    }
+}
+
+function updateUrlSetting(key, value) {
+    const config = readUrlConfig();
+    config[key] = value;
+    updateUrlConfig(config, true);
+}
+
 // -------------------------
 // Date and formatting
 // -------------------------
@@ -215,8 +327,17 @@ function createElement(tag, className, text) {
 // Featured event
 // -------------------------
 
-function displayFeaturedEvent(event) {
+function displayFeaturedEvent(event, updateUrl = true) {
     currentEvent = event;
+
+    if (updateUrl) {
+        const config = readUrlConfig();
+
+        config.team = currentTeam;
+        config.event = event.code;
+
+        updateUrlConfig(config, true);
+    }
 
     $('event-name').textContent = event.name || event.code;
     $('event-location').textContent = getLocation(event);
@@ -392,7 +513,6 @@ function renderTeam(team, isYourTeam = false) {
     );
 
     identity.append(number, name);
-
     row.append(station, identity);
 
     if (isYourTeam) {
@@ -423,7 +543,6 @@ function renderMatchCard(match, eventCode, teamNumber) {
         `match-card alliance-${alliance}`
     );
 
-    // Header
     const header = createElement('div', 'match-card-header');
 
     const title = createElement(
@@ -440,25 +559,12 @@ function renderMatchCard(match, eventCode, teamNumber) {
 
     header.append(title, badge);
 
-    // Match details
     const details = createElement('div', 'match-meta');
 
     details.append(
-        createElement(
-            'span',
-            '',
-            `${match.tournamentLevel || 'Match'}`
-        ),
-        createElement(
-            'span',
-            '',
-            `Field ${match.field || 'N/A'}`
-        ),
-        createElement(
-            'span',
-            '',
-            analysis.station
-        )
+        createElement('span', '', `${match.tournamentLevel || 'Match'}`),
+        createElement('span', '', `Field ${match.field || 'N/A'}`),
+        createElement('span', '', analysis.station)
     );
 
     const time = createElement(
@@ -467,14 +573,14 @@ function renderMatchCard(match, eventCode, teamNumber) {
         formatDate(match.startTime)
     );
 
-    // Alliance teams
     const alliances = createElement('div', 'match-alliances');
 
-    const yourAlliance = createElement('section', 'alliance-group your-alliance');
-
-    yourAlliance.append(
-        createElement('h4', '', 'YOUR ALLIANCE')
+    const yourAlliance = createElement(
+        'section',
+        'alliance-group your-alliance'
     );
+
+    yourAlliance.append(createElement('h4', '', 'YOUR ALLIANCE'));
 
     for (const team of analysis.allianceTeams) {
         yourAlliance.append(
@@ -500,14 +606,9 @@ function renderMatchCard(match, eventCode, teamNumber) {
 
     alliances.append(yourAlliance, opposingAlliance);
 
-    // Notes
     const notesSection = createElement('section', 'match-notes');
 
-    const notesLabel = createElement(
-        'label',
-        '',
-        'MATCH NOTES'
-    );
+    const notesLabel = createElement('label', '', 'MATCH NOTES');
 
     const notes = createElement('textarea', 'match-notes-input');
 
@@ -552,6 +653,8 @@ function renderMatchCard(match, eventCode, teamNumber) {
 async function loadSchedule() {
     if (!currentEvent || !currentTeam) return;
 
+    const loadId = ++scheduleLoadId;
+
     const container = $('match-schedule');
     const eventCode = currentEvent.code;
     const teamNumber = currentTeam;
@@ -571,8 +674,8 @@ async function loadSchedule() {
             apiRequest(`${API}/schedule/playoff?${params}`)
         ]);
 
-        // Ignore results if the user has selected another event/team.
         if (
+            loadId !== scheduleLoadId ||
             currentEvent?.code !== eventCode ||
             String(currentTeam) !== String(teamNumber)
         ) return;
@@ -611,11 +714,7 @@ async function loadSchedule() {
         }
 
         for (const match of uniqueMatches) {
-            const card = renderMatchCard(
-                match,
-                eventCode,
-                teamNumber
-            );
+            const card = renderMatchCard(match, eventCode, teamNumber);
 
             if (card) container.append(card);
         }
@@ -631,6 +730,8 @@ async function loadSchedule() {
         }
 
     } catch (error) {
+        if (loadId !== scheduleLoadId) return;
+
         container.replaceChildren();
 
         container.append(
@@ -647,31 +748,43 @@ async function loadSchedule() {
 // Load team
 // -------------------------
 
-async function loadTeam(teamNumber) {
+async function loadTeam(
+    teamNumber,
+    preferredEventCode = null,
+    updateUrl = true
+) {
+    const loadId = ++teamLoadId;
+
     currentTeam = teamNumber;
     currentEvent = null;
 
+    teamInput.value = teamNumber;
+
+    scheduleLoadId++;
     setLoading(true);
 
     try {
         const params = new URLSearchParams({ teamNumber });
 
-        const data = await apiRequest(
-            `${API}/events?${params}`
-        );
+        const data = await apiRequest(`${API}/events?${params}`);
+
+        if (loadId !== teamLoadId) return;
 
         teamEvents = getEvents(data);
 
         $('team-title').textContent = `Team ${teamNumber}`;
-        $('event-count').textContent =
-            `${teamEvents.length} events found`;
+        $('event-count').textContent = `${teamEvents.length} events found`;
 
-        const selected = selectClosestEvent(teamEvents);
+        const selected =
+            teamEvents.find(event => event.code === preferredEventCode) ||
+            selectClosestEvent(teamEvents);
 
         $('last-updated').textContent =
             `Last updated: ${new Date().toLocaleTimeString()}`;
 
         if (!selected) {
+            currentEvent = null;
+
             $('loading').classList.add('hidden');
             $('content').classList.remove('hidden');
 
@@ -689,15 +802,32 @@ async function loadTeam(teamNumber) {
 
             $('match-schedule').replaceChildren();
             renderEvents();
+
+            if (updateUrl) {
+                const config = readUrlConfig();
+                config.team = teamNumber;
+                config.event = null;
+                updateUrlConfig(config);
+            }
+
             return;
         }
 
-        displayFeaturedEvent(selected);
+        displayFeaturedEvent(selected, false);
+
+        if (updateUrl) {
+            const config = readUrlConfig();
+            config.team = teamNumber;
+            config.event = selected.code;
+            updateUrlConfig(config);
+        }
 
         $('loading').classList.add('hidden');
         $('content').classList.remove('hidden');
 
     } catch (error) {
+        if (loadId !== teamLoadId) return;
+
         showError(error.message);
         console.error(error);
     }
@@ -712,8 +842,13 @@ form.addEventListener('submit', event => {
 
     const teamNumber = teamInput.value.trim();
 
-    if (!teamNumber || Number(teamNumber) <= 0) {
+    if (!/^\d+$/.test(teamNumber) || Number(teamNumber) <= 0) {
         showError('Enter a valid team number.');
+        return;
+    }
+
+    if (turnstileEnabled && !turnstileToken) {
+        showError('Please complete the security verification.');
         return;
     }
 
@@ -722,5 +857,25 @@ form.addEventListener('submit', event => {
 
 $('refresh-schedule').addEventListener('click', loadSchedule);
 
+window.addEventListener('popstate', () => {
+    const config = readUrlConfig();
+    loadTeam(config.team, config.event, false);
+});
+
+// -------------------------
 // Initial load
-loadTeam(teamInput.value);
+// -------------------------
+
+async function initializeApp() {
+    await initializeTurnstile();
+
+    const initialConfig = readUrlConfig();
+
+    loadTeam(
+        initialConfig.team,
+        initialConfig.event,
+        false
+    );
+}
+
+initializeApp();

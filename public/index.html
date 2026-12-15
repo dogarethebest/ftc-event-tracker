@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FTC Event Tracker</title>
     <link rel="stylesheet" href="style.css">
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 </head>
 <body>
     <header class="topbar">
@@ -33,11 +34,12 @@
                     <input
                         id="team-number"
                         type="number"
-                        value="32419"
+                        value=""
                         min="1"
                         placeholder="Enter team number"
                         required
                     >
+                    <div id="turnstile-container"></div>
                     <button type="submit">Load team</button>
                 </div>
             </form>
