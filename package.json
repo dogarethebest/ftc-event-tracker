@@ -15,7 +15,7 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
-    "api_testing": "node backend/apiTesting.js"
+    "api_testing": "node code/apiTesting.js"
   },
   "dependencies": {
     "date-fns": "^4.4.0",
