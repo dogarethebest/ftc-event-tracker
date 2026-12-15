@@ -347,6 +347,46 @@ app.get('/api/events', async (req, res) => {
 });
 
 // -------------------------
+// Team information
+// -------------------------
+
+app.get('/api/team', async (req, res) => {
+    try {
+        const { teamNumber } = req.query;
+
+        if (!teamNumber || !/^\d+$/.test(String(teamNumber))) {
+            return res.status(400).json({
+                error: 'Missing or invalid teamNumber parameter'
+            });
+        }
+
+        const result = await ftcApi.getTeamInfo(teamNumber);
+
+        const team = result.teams?.find(
+            item => Number(item.teamNumber) === Number(teamNumber)
+        );
+
+        if (!team) {
+            return res.status(404).json({
+                error: 'Team not found.'
+            });
+        }
+
+        // Team names rarely change, so cache for one day.
+        setCacheHeaders(res, 86400);
+
+        res.json({
+            teamNumber: team.teamNumber,
+            nameFull: team.nameFull,
+            nameShort: team.nameShort
+        });
+
+    } catch (error) {
+        handleError(res, error);
+    }
+});
+
+// -------------------------
 // Qualification schedule
 // -------------------------
 

@@ -19,7 +19,7 @@ let turnstileSessionVerified = false;
 let turnstileReady = false;
 let submitting = false;
 
-const MIN_LOADING_TIME = 2000;
+const MIN_LOADING_TIME = 750;
 
 function delay(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -32,9 +32,14 @@ async function waitForMinimumLoadingTime(startedAt) {
         await delay(remaining);
     }
 }
-// -------------------------
-// Turnstile
-// -------------------------
+
+function updateTeamTitle(teamNumber, teamName = null) {
+    const title = $('team-title');
+
+    title.textContent = teamName
+        ? `${teamName} — Team ${teamNumber}`
+        : `Team ${teamNumber}`;
+}
 
 function resetTurnstile() {
     turnstileToken = null;
@@ -973,7 +978,13 @@ async function loadTeam(
 
         teamEvents = getEvents(data);
 
-        $('team-title').textContent = `Team ${teamNumber}`;
+        const teamName =
+            data.teamName ||
+            data.name ||
+            data.team?.name ||
+            null;
+
+        updateTeamTitle(teamNumber, teamName);
         $('event-count').textContent = `${teamEvents.length} events found`;
 
         const selected =
