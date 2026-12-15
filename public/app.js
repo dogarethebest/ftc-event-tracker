@@ -24,7 +24,7 @@ let initialUrlConfig = null;
 let initialLoadStarted = false;
 
 
-const MIN_LOADING_TIME = 20000;
+const MIN_LOADING_TIME = 300;
 
 function generateQRCode(url) {
     const container = $('qrcode');
