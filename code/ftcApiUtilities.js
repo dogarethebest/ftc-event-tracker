@@ -14,7 +14,7 @@ async function base(path,baseurl="https://ftc-api.firstinspires.org/v2.0/2026") 
         'Authorization': "Basic "+key,
       }
     });
-    logging.logDebug('info', `API Request: ${baseurl}${path} - Status: ${response.status}`);
+    logging('info', `API Request: ${baseurl}${path} - Status: ${response.status}`);
     return await response.json();
 }
 async function getTeamEvents(teamnumber) {  

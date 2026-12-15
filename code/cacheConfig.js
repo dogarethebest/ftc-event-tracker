@@ -7,6 +7,9 @@ const configpath = path.resolve('./.env');
 const config = YAML.parse(fs.readFileSync(configpath, 'utf8'));
 const cacheConfig = config.cloudflare?.Cache ?? {};
 
+function logDebug(level, content) {
+    loging(level, content);
+}
 
 const CACHE_DEFAULTS = {
     enabled: true,

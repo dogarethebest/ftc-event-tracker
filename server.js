@@ -30,7 +30,7 @@ app.use(express.json());
 app.use(express.static('public'));
 
 function logDebug(level, content) {
-    loging.log(level, content);
+    loging(level, content);
 }
 
 // -------------------------
@@ -62,16 +62,15 @@ cacheConfiglib.validateCacheConfig();
 function setCacheHeaders(res, ttlSeconds) {
     cacheConfiglib.setCacheHeaders(res, ttlSeconds);
 }
-function calculateUpcomingTTL(events) {
-    return cacheConfiglib.calculateUpcomingTTL(events);
-}
 function calculateEventTTL(event) {
     return cacheConfiglib.calculateEventTTL(event);
 }
 function calculateTeamEventsTTL(events) {
     return cacheConfiglib.calculateTeamEventsTTL(events);
 }
-
+function getCacheSettings() {
+    return cacheConfiglib.getCacheSettings();
+}
     
 const eventMetadataCache = new Map();
 
