@@ -177,7 +177,7 @@ function readUrlConfig() {
     const params = new URLSearchParams(window.location.search);
 
     return {
-        team: params.get('team') || teamInput.value || '32419',
+        team: params.get('team') || teamInput.value || '',
         event: params.get('event'),
         view: params.get('view') || 'schedule',
         filters: params.getAll('filter'),
@@ -537,10 +537,19 @@ function displayFeaturedEvent(event, updateUrl = true) {
     const start = getEventStart(event)?.getTime();
     const end = getEventEnd(event)?.getTime() ?? start;
 
-    $('event-status').textContent =
-        start <= now && now <= end
-            ? 'EVENT CURRENTLY UNDERWAY'
-            : 'NEXT UPCOMING EVENT';
+    let status = 'EVENT DATE UNAVAILABLE';
+
+    if (start !== undefined && start !== null) {
+        if (start > now) {
+            status = 'NEXT UPCOMING EVENT';
+        } else if (end !== undefined && end !== null && now <= end) {
+            status = 'EVENT CURRENTLY UNDERWAY';
+        } else {
+            status = 'COMPLETED EVENT';
+        }
+    }
+
+    $('event-status').textContent = status;
 
     displayStream(event);
     loadSchedule();
@@ -978,11 +987,20 @@ async function loadTeam(
 
         teamEvents = getEvents(data);
 
-        const teamName =
-            data.teamName ||
-            data.name ||
-            data.team?.name ||
-            null;
+        let teamName = null;
+
+        try {
+            const teamData = await apiRequest(
+                `${API}/team?teamNumber=${encodeURIComponent(teamNumber)}`
+            );
+
+            teamName = teamData.nameShort || teamData.nameFull || null;
+
+        } catch (error) {
+            console.warn('Unable to retrieve team information:', error);
+        }
+
+        if (loadId !== teamLoadId) return;
 
         updateTeamTitle(teamNumber, teamName);
         $('event-count').textContent = `${teamEvents.length} events found`;
