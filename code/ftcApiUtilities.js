@@ -26,10 +26,18 @@ async function getQualTeamSchedule(eventCode, teamnumber){
 async function getPlayoffTeamSchedule(eventCode, teamnumber){
   return await base("/schedule/"+eventCode+"?tournamentLevel=playoff&teamNumber="+teamnumber);
 }
+async function getTeamInfo(teamnumber) {
+    const params = new URLSearchParams({
+        teamNumber: String(teamnumber)
+    });
+
+    return await base(`/teams?${params}`);
+}
 
 const ftcApi = {
     getTeamEvents,
     getQualTeamSchedule,
-    getPlayoffTeamSchedule
+    getPlayoffTeamSchedule,
+    getTeamInfo
 };
 export default ftcApi;

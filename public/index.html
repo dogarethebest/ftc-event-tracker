@@ -7,18 +7,57 @@
     <title>FTC Event Tracker</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
+
 <body>
     <header class="topbar">
         <div class="brand">
             <span class="brand-icon">FTC</span>
             <span>EVENT TRACKER</span>
         </div>
-        <div class="connection">
-            <span class="status-dot"></span>
-            API CONNECTED
+
+        <div class="header-actions">
+            <button class="shareButton" type="button">
+                <svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" class="icon">
+                    <path d="M307 34.8c-11.5 5.1-19 16.6-19 29.2v64H176C78.8 128 0 206.8 0 304C0 417.3 81.5 467.9 100.2 478.1c2.5 1.4 5.3 1.9 8.1 1.9c10.9 0 19.7-8.9 19.7-19.7c0-7.5-4.3-14.4-9.8-19.5C108.8 431.9 96 414.4 96 384c0-53 43-96 96-96h96v64c0 12.6 7.4 24.1 19 29.2s25 3 34.4-5.4l160-144c6.7-6.1 10.6-14.7 10.6-23.8s-3.8-17.7-10.6-23.8l-160-144c-9.4-8.5-22.9-10.6-34.4-5.4z"></path>
+                </svg>
+                Share
+            </button>
+
+
+            <button class="qrButton" type="button" id="qr-button">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"
+                    class="icon" aria-hidden="true">
+                    <g fill="none" stroke="currentColor" stroke-width="1.8"
+                    stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="7" height="7" rx="1"/>
+                        <rect x="14" y="3" width="7" height="7" rx="1"/>
+                        <rect x="3" y="14" width="7" height="7" rx="1"/>
+                        <path d="M14 14h3v3h-3z M20 14v2 M17 20h4 M20 18v3"/>
+                    </g>
+                </svg>
+                QR Code
+            </button>
+
         </div>
     </header>
+
+    <!-- QR Code Modal -->
+    <div id="qr-modal" class="qr-modal hidden">
+        <div class="qr-modal-content">
+            <button type="button" id="close-qr" class="qr-close" aria-label="Close QR code">&times;</button>
+
+            <h3>Share with QR Code</h3>
+            <p>Scan this code to open the current event tracker.</p>
+
+            <div id="qrcode"></div>
+
+            <button type="button" id="download-qr">
+                Download QR Code
+            </button>
+        </div>
+    </div>
 
     <main>
         <section class="search-section">
@@ -30,6 +69,7 @@
 
             <form id="team-form">
                 <label for="team-number">TEAM NUMBER</label>
+
                 <div class="search-input">
                     <input
                         id="team-number"
@@ -39,14 +79,32 @@
                         placeholder="Enter team number"
                         required
                     >
+
                     <div id="turnstile-container"></div>
+
                     <button type="submit">Load team</button>
                 </div>
             </form>
         </section>
 
         <div id="loading" class="message hidden">
-            Loading team events...
+            <div class="loading-content">
+                <span class="loading-text">Loading team events...</span>
+
+                <!-- From Uiverse.io by Admin12121 - https://uiverse.io/Admin12121/black-sheep-17 -->
+                <!-- MIT License, Copyright (c) Admin12121 (Admin12121) -->
+                <div class="ftc-loader" role="status" aria-label="Loading">
+                    <div class="box box0"><div></div></div>
+                    <div class="box box1"><div></div></div>
+                    <div class="box box2"><div></div></div>
+                    <div class="box box3"><div></div></div>
+                    <div class="box box4"><div></div></div>
+                    <div class="box box5"><div></div></div>
+                    <div class="box box6"><div></div></div>
+                    <div class="box box7"><div></div></div>
+                    <div class="ground"><div></div></div>
+                </div>
+            </div>
         </div>
 
         <div id="error" class="error hidden"></div>
@@ -56,6 +114,7 @@
                 <div>
                     <h2 id="team-title">Team 32419</h2>
                 </div>
+
                 <span id="event-count" class="count"></span>
             </div>
 
@@ -66,13 +125,17 @@
                 </div>
 
                 <h2 id="event-name">Event name</h2>
+
                 <p id="event-location" class="event-location"></p>
+
+                <div id="directions-links" class="directions-links"></div>
 
                 <div class="event-dates">
                     <div>
                         <span>START</span>
                         <strong id="event-start">--</strong>
                     </div>
+
                     <div>
                         <span>END</span>
                         <strong id="event-end">--</strong>
@@ -105,6 +168,7 @@
                         <p class="eyebrow">MATCH INFORMATION</p>
                         <h2>Team schedule</h2>
                     </div>
+
                     <button id="refresh-schedule" class="secondary-button">
                         Refresh schedule
                     </button>
@@ -128,8 +192,34 @@
         </section>
 
         <footer>
-            FTC Event Tracker · Powered by the FIRST API
-            <span id="last-updated"></span>
+            <div class="footer-info">
+                <span>FTC Event Tracker · Powered by the FIRST API</span>
+                <span>made and maintained by Nicholas</span>
+                <span id="last-updated"></span>
+            </div>
+
+            <!-- From Uiverse.io by aguerquin -->
+            <a
+                class="button-icon"
+                href="https://github.com/dogarethebest/ftc-event-tracker"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Check FTC Event Tracker on GitHub"
+            >
+                <div class="icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                            d="M12 0.296997C5.37 0.296997 0 5.67 0 12.297C0 17.6 3.438 22.097 8.205 23.682C8.805 23.795 9.025 23.424 9.025 23.105C9.025 22.82 9.015 22.065 9.01 21.065C5.672 21.789 4.968 19.455 4.968 19.455C4.422 18.07 3.633 17.7 3.633 17.7C2.546 16.956 3.717 16.971 3.717 16.971C4.922 17.055 5.555 18.207 5.555 18.207C6.625 20.042 8.364 19.512 9.05 19.205C9.158 18.429 9.467 17.9 9.81 17.6C7.145 17.3 4.344 16.268 4.344 11.67C4.344 10.36 4.809 9.29 5.579 8.45C5.444 8.147 5.039 6.927 5.684 5.274C5.684 5.274 6.689 4.952 8.984 6.504C9.944 6.237 10.964 6.105 11.984 6.099C13.004 6.105 14.024 6.237 14.984 6.504C17.264 4.952 18.269 5.274 18.269 5.274C18.914 6.927 18.509 8.147 18.389 8.45C19.154 8.29 19.619 10.36 19.619 11.67C19.619 16.28 16.814 17.295 14.144 17.59C14.564 17.95 14.954 18.686 14.954 19.81C14.954 21.416 14.939 22.706 14.939 23.096C14.939 23.411 15.149 23.786 15.764 23.666C20.565 22.092 24 17.592 24 12.297C24 5.67 18.627 0.296997 12 0.296997Z"
+                            fill="#222229"
+                        />
+                    </svg>
+                </div>
+
+                <div class="cube">
+                    <span class="side front">FTC Event Tracker</span>
+                    <span class="side top">Check it out on GitHub</span>
+                </div>
+            </a>
         </footer>
     </main>
 
