@@ -15,52 +15,155 @@ let scheduleLoadId = 0;
 let turnstileEnabled = false;
 let turnstileToken = null;
 let turnstileWidgetId = null;
+let turnstileSessionVerified = false;
+let turnstileReady = false;
+let submitting = false;
+
+const MIN_LOADING_TIME = 2000;
+
+function delay(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+async function waitForMinimumLoadingTime(startedAt) {
+    const elapsed = Date.now() - startedAt;
+    const remaining = MIN_LOADING_TIME - elapsed;
+
+    if (remaining > 0) {
+        await delay(remaining);
+    }
+}
+// -------------------------
+// Turnstile
+// -------------------------
+
+function resetTurnstile() {
+    turnstileToken = null;
+
+    if (window.turnstile && turnstileWidgetId !== null) {
+        window.turnstile.reset(turnstileWidgetId);
+    }
+}
 
 async function initializeTurnstile() {
-    try {
-        const config = await apiRequest(`${API}/Turnstile`);
+    const config = await apiRequest(`${API}/Turnstile`);
 
-        turnstileEnabled = config.enabled;
+    turnstileEnabled = config.enabled;
 
-        if (!turnstileEnabled) return;
+    if (!turnstileEnabled) {
+        turnstileReady = true;
+        return;
+    }
 
-        if (!config.siteKey) {
-            throw new Error('Turnstile site key is missing.');
-        }
+    if (!config.siteKey) {
+        throw new Error('Turnstile site key is missing.');
+    }
 
-        const container = $('turnstile-container');
+    const container = $('turnstile-container');
 
-        if (!container) return;
+    if (!container) {
+        throw new Error('Turnstile container is missing.');
+    }
+
+    await new Promise((resolve, reject) => {
+        let attempts = 0;
 
         const renderWidget = () => {
-            if (!window.turnstile) {
-                setTimeout(renderWidget, 100);
+            if (window.turnstile) {
+                try {
+                    turnstileWidgetId = window.turnstile.render(
+                        container,
+                        {
+                            sitekey: config.siteKey,
+
+                            callback: token => {
+                                turnstileToken = token;
+                                $('error').classList.add('hidden');
+                            },
+
+                            'expired-callback': () => {
+                                turnstileToken = null;
+                            },
+
+                            'error-callback': () => {
+                                turnstileToken = null;
+                                showError(
+                                    'Turnstile encountered an error. Please try again.'
+                                );
+                            }
+                        }
+                    );
+
+                    turnstileReady = true;
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+
                 return;
             }
 
-            turnstileWidgetId = window.turnstile.render(container, {
-                sitekey: config.siteKey,
+            attempts++;
 
-                callback: token => {
-                    turnstileToken = token;
-                },
+            if (attempts >= 100) {
+                reject(
+                    new Error('Cloudflare Turnstile failed to load.')
+                );
+                return;
+            }
 
-                'expired-callback': () => {
-                    turnstileToken = null;
-                },
-
-                'error-callback': () => {
-                    turnstileToken = null;
-                }
-            });
+            setTimeout(renderWidget, 100);
         };
 
         renderWidget();
+    });
+}
+
+async function verifyTurnstile() {
+    if (!turnstileEnabled) return true;
+
+    if (turnstileSessionVerified) return true;
+
+    if (!turnstileToken) {
+        throw new Error(
+            'Please complete the security verification first.'
+        );
+    }
+
+    const token = turnstileToken;
+
+    turnstileToken = null;
+
+    try {
+        const response = await fetch(`${API}/Turnstile/verify`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ token })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error(
+                result.error || 'Security verification failed.'
+            );
+        }
+
+        turnstileSessionVerified = true;
+
+        resetTurnstile();
+
+        return true;
 
     } catch (error) {
-        console.error('Turnstile initialization failed:', error);
+        turnstileSessionVerified = false;
+        resetTurnstile();
+        throw error;
     }
 }
+
 // -------------------------
 // URL configuration
 // -------------------------
@@ -176,6 +279,64 @@ function getLocation(event) {
     ].filter(Boolean).join(', ') || 'Location unavailable';
 }
 
+function getMapsLinks(event) {
+    const destination = [
+        event.venue,
+        event.address,
+        event.city,
+        event.stateprov,
+        event.country
+    ].filter(Boolean).join(', ');
+
+    if (!destination) return null;
+
+    const encoded = encodeURIComponent(destination);
+
+    const apple = `https://maps.apple.com/?daddr=${encoded}`;
+    const google = `https://www.google.com/maps/dir/?api=1&destination=${encoded}`;
+
+    const isApple = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    return {
+        preferred: isApple ? apple : google,
+        preferredName: isApple ? 'Apple Maps' : 'Google Maps',
+        alternative: isApple ? google : apple,
+        alternativeName: isApple ? 'Google Maps' : 'Apple Maps'
+    };
+}
+
+function displayDirections(event) {
+    const container = $('directions-links');
+    container.replaceChildren();
+
+    const links = getMapsLinks(event);
+
+    if (!links) return;
+
+    const primary = createElement(
+        'a',
+        'directions-button',
+        `Get Directions · ${links.preferredName}`
+    );
+
+    primary.href = links.preferred;
+    primary.target = '_blank';
+    primary.rel = 'noopener noreferrer';
+
+    const alternative = createElement(
+        'a',
+        'directions-alternative',
+        `Open in ${links.alternativeName}`
+    );
+
+    alternative.href = links.alternative;
+    alternative.target = '_blank';
+    alternative.rel = 'noopener noreferrer';
+
+    container.append(primary, alternative);
+}
+
 function getStream(event) {
     return event.liveStreamUrl || null;
 }
@@ -288,13 +449,34 @@ function displayStream(event) {
 // -------------------------
 
 async function apiRequest(url) {
-    const response = await fetch(url);
+    const response = await fetch(url, {
+        credentials: 'include'
+    });
 
-    if (!response.ok) {
-        throw new Error(`API returned HTTP ${response.status}`);
+    let data;
+
+    try {
+        data = await response.json();
+    } catch {
+        data = {};
     }
 
-    return response.json();
+    if (!response.ok) {
+        if (data.code === 'TURNSTILE_REQUIRED') {
+            turnstileSessionVerified = false;
+            resetTurnstile();
+
+            throw new Error(
+                'Your security session expired. Please complete Turnstile verification again.'
+            );
+        }
+
+        throw new Error(
+            data.error || `API returned HTTP ${response.status}`
+        );
+    }
+
+    return data;
 }
 
 // -------------------------
@@ -341,6 +523,7 @@ function displayFeaturedEvent(event, updateUrl = true) {
 
     $('event-name').textContent = event.name || event.code;
     $('event-location').textContent = getLocation(event);
+    displayDirections(event);
 
     $('event-start').textContent = formatDate(event.dateStart);
     $('event-end').textContent = formatDate(event.dateEnd);
@@ -691,6 +874,23 @@ async function loadSchedule() {
             matches.push(...schedule);
         }
 
+        const rejected = [qualResult, playoffResult].find(
+            result => result.status === 'rejected'
+        );
+
+        if (
+            rejected?.reason?.message?.includes('security session expired')
+        ) {
+            container.append(
+                createElement(
+                    'p',
+                    'muted',
+                    rejected.reason.message
+                )
+            );
+            return;
+        }
+
         const uniqueMatches = [
             ...new Map(
                 matches.map(match => [
@@ -754,6 +954,7 @@ async function loadTeam(
     updateUrl = true
 ) {
     const loadId = ++teamLoadId;
+    const loadingStartedAt = Date.now();
 
     currentTeam = teamNumber;
     currentEvent = null;
@@ -785,9 +986,6 @@ async function loadTeam(
         if (!selected) {
             currentEvent = null;
 
-            $('loading').classList.add('hidden');
-            $('content').classList.remove('hidden');
-
             $('event-name').textContent = 'No upcoming events';
             $('event-location').textContent =
                 'No future or ongoing competitions found.';
@@ -801,6 +999,8 @@ async function loadTeam(
             $('stream-message').textContent = '';
 
             $('match-schedule').replaceChildren();
+            $('directions-links').replaceChildren();
+
             renderEvents();
 
             if (updateUrl) {
@@ -809,6 +1009,13 @@ async function loadTeam(
                 config.event = null;
                 updateUrlConfig(config);
             }
+
+            await waitForMinimumLoadingTime(loadingStartedAt);
+
+            if (loadId !== teamLoadId) return;
+
+            $('loading').classList.add('hidden');
+            $('content').classList.remove('hidden');
 
             return;
         }
@@ -822,10 +1029,18 @@ async function loadTeam(
             updateUrlConfig(config);
         }
 
+        await waitForMinimumLoadingTime(loadingStartedAt);
+
+        if (loadId !== teamLoadId) return;
+
         $('loading').classList.add('hidden');
         $('content').classList.remove('hidden');
 
     } catch (error) {
+        if (loadId !== teamLoadId) return;
+
+        await waitForMinimumLoadingTime(loadingStartedAt);
+
         if (loadId !== teamLoadId) return;
 
         showError(error.message);
@@ -837,8 +1052,10 @@ async function loadTeam(
 // Event listeners
 // -------------------------
 
-form.addEventListener('submit', event => {
+form.addEventListener('submit', async event => {
     event.preventDefault();
+
+    if (submitting) return;
 
     const teamNumber = teamInput.value.trim();
 
@@ -847,18 +1064,44 @@ form.addEventListener('submit', event => {
         return;
     }
 
-    if (turnstileEnabled && !turnstileToken) {
-        showError('Please complete the security verification.');
-        return;
+    submitting = true;
+
+    const submitButton = form.querySelector('button[type="submit"]');
+
+    if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.textContent = 'Loading...';
     }
 
-    loadTeam(teamNumber);
+    try {
+        if (turnstileEnabled) {
+            await verifyTurnstile();
+        }
+
+        await loadTeam(teamNumber);
+
+    } catch (error) {
+        showError(error.message);
+    } finally {
+        submitting = false;
+
+        if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.textContent = 'Load team';
+        }
+    }
 });
 
 $('refresh-schedule').addEventListener('click', loadSchedule);
 
 window.addEventListener('popstate', () => {
     const config = readUrlConfig();
+
+    if (turnstileEnabled && !turnstileSessionVerified) {
+        teamInput.value = config.team;
+        return;
+    }
+
     loadTeam(config.team, config.event, false);
 });
 
@@ -867,15 +1110,34 @@ window.addEventListener('popstate', () => {
 // -------------------------
 
 async function initializeApp() {
-    await initializeTurnstile();
+    try {
+        await initializeTurnstile();
 
-    const initialConfig = readUrlConfig();
+        const initialConfig = readUrlConfig();
 
-    loadTeam(
-        initialConfig.team,
-        initialConfig.event,
-        false
-    );
+        teamInput.value = initialConfig.team;
+
+        if (turnstileEnabled) {
+            // Do not call protected endpoints until verification succeeds.
+            $('loading').classList.add('hidden');
+            $('content').classList.add('hidden');
+
+            return;
+        }
+
+        await loadTeam(
+            initialConfig.team,
+            initialConfig.event,
+            false
+        );
+
+    } catch (error) {
+        showError(
+            `Unable to initialize the application: ${error.message}`
+        );
+
+        console.error(error);
+    }
 }
 
 initializeApp();
