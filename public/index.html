@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="style.css">
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/luxon@3.7.2/build/global/luxon.min.js"></script>
 </head>
 
 <body>
@@ -16,6 +17,7 @@
             <span class="brand-icon">FTC</span>
             <span>EVENT TRACKER</span>
         </div>
+
 
         <div class="header-actions">
             <button class="shareButton" type="button">
@@ -112,7 +114,7 @@
         <section id="content" class="hidden">
             <div class="section-heading">
                 <div>
-                    <h2 id="team-title">Team 32419</h2>
+                    <h2 id="team-title">null</h2>
                 </div>
 
                 <span id="event-count" class="count"></span>
@@ -139,6 +141,11 @@
                     <div>
                         <span>END</span>
                         <strong id="event-end">--</strong>
+                    </div>
+                    
+                    <div>
+                        <span>TIMEZONE</span>
+                        <strong id="event-timezone">--</strong>
                     </div>
                 </div>
 
@@ -194,8 +201,9 @@
         <footer>
             <div class="footer-info">
                 <span>FTC Event Tracker · Powered by the FIRST API</span>
-                <span>made and maintained by Nicholas</span>
-                <span>Unofficial. Not affiliated with or endorsed by FIRST®. FIRST®, FIRST® Tech Challenge and FIRST® Robotics Competition are trademarks of For Inspiration and Recognition of Science and Technology. </span>
+                <span>Unofficial. Not affiliated with or endorsed by FIRST®. FIRST®, FIRST® Tech Challenge and FIRST® Robotics</span>
+                <span> Competition are trademarks of For Inspiration and Recognition of Science and Technology.</span>
+                <span>(All times are based off the browser's time zone)</span>
                 <span id="last-updated"></span>
             </div>
 

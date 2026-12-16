@@ -1,3 +1,4 @@
+const { DateTime, IANAZone } = luxon;
 
 const API = '/api';
 
@@ -23,8 +24,56 @@ let submitting = false;
 let initialUrlConfig = null;
 let initialLoadStarted = false;
 
-
 const MIN_LOADING_TIME = 300;
+
+let browserTimezone = 'UTC';
+
+
+function getValidTimezone(timezone) {
+    if (typeof timezone !== 'string' || !timezone.trim()) {
+        return null;
+    }
+
+    return IANAZone.isValidZone(timezone)
+        ? timezone
+        : null;
+}
+
+function convertToLocalTime(dateString, timezone = 'UTC') {
+    if (dateString === null || dateString === undefined || dateString === '') {
+        return null;
+    }
+
+    const sourceTimezone = getValidTimezone(timezone) || 'UTC';
+
+    let source;
+
+    if (dateString instanceof DateTime) {
+        source = dateString;
+    } else if (dateString instanceof Date) {
+        source = DateTime.fromJSDate(dateString, {
+            zone: sourceTimezone
+        });
+    } else if (typeof dateString === 'number') {
+        source = DateTime.fromMillis(dateString, {
+            zone: sourceTimezone
+        });
+    } else if (typeof dateString === 'string') {
+        source = DateTime.fromISO(dateString, {
+            zone: sourceTimezone,
+            setZone: false
+        });
+    } else {
+        return null;
+    }
+
+    if (!source.isValid) {
+        console.warn('Invalid date:', dateString, source.invalidReason);
+        return null;
+    }
+
+    return source.setZone(browserTimezone || 'UTC');
+}
 
 function generateQRCode(url) {
     const container = $('qrcode');
@@ -40,6 +89,18 @@ function generateQRCode(url) {
         correctLevel: QRCode.CorrectLevel.H
     });
 }
+
+function setBrowserTimezone() {
+    try {
+        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+        browserTimezone = getValidTimezone(timezone) || 'UTC';
+    } catch (error) {
+        console.error('Unable to detect browser timezone:', error);
+        browserTimezone = 'UTC';
+    }
+}
+
 
 // -------------------------
 // QR code sharing
@@ -349,29 +410,33 @@ function updateUrlSetting(key, value) {
 // Date and formatting
 // -------------------------
 
-function parseDate(value) {
-    if (!value) return null;
+// -------------------------
+// Date and formatting
+// -------------------------
 
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
-        ? new Date(`${value}T00:00:00`)
-        : new Date(value);
+function parseDate(value, timezone = 'UTC') {
+    if (value === null || value === undefined || value === '') {
+        return null;
+    }
 
-    return Number.isNaN(date.getTime()) ? null : date;
+    const converted = convertToLocalTime(value, timezone);
+
+    return converted?.isValid ? converted : null;
 }
 
-function formatDate(value) {
-    const date = parseDate(value);
+function formatDate(value, timezone = 'UTC') {
+    const date = parseDate(value, timezone);
 
     if (!date) return 'Not available';
 
-    return new Intl.DateTimeFormat(undefined, {
+    return date.toLocaleString({
         weekday: 'long',
         month: 'long',
         day: 'numeric',
         year: 'numeric',
         hour: 'numeric',
         minute: '2-digit'
-    }).format(date);
+    });
 }
 
 // -------------------------
@@ -384,11 +449,33 @@ function getEvents(data) {
 }
 
 function getEventStart(event) {
-    return parseDate(event.dateStart);
+    if (!event?.dateStart) return null;
+
+    return parseDate(
+        event.dateStart,
+        event.timezone || 'UTC'
+    );
 }
 
 function getEventEnd(event) {
-    return parseDate(event.dateEnd);
+    if (!event?.dateEnd) return null;
+
+    const timezone = event.timezone || 'UTC';
+
+    if (
+        typeof event.dateEnd === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(event.dateEnd)
+    ) {
+        const end = DateTime.fromISO(event.dateEnd, {
+            zone: getValidTimezone(timezone) || 'UTC'
+        }).endOf('day');
+
+        return end.isValid
+            ? end.setZone(browserTimezone)
+            : null;
+    }
+
+    return parseDate(event.dateEnd, timezone);
 }
 
 function getLocation(event) {
@@ -467,11 +554,14 @@ function selectClosestEvent(events) {
 
     const validEvents = events
         .filter(event => getEventStart(event))
-        .sort((a, b) => getEventStart(a) - getEventStart(b));
+        .sort((a, b) =>
+            getEventStart(a).toMillis() -
+            getEventStart(b).toMillis()
+        );
 
     const ongoing = validEvents.find(event => {
-        const start = getEventStart(event).getTime();
-        const end = getEventEnd(event)?.getTime() ?? start;
+        const start = getEventStart(event).toMillis();
+        const end = getEventEnd(event)?.toMillis() ?? start;
 
         return start <= now && now <= end;
     });
@@ -479,7 +569,7 @@ function selectClosestEvent(events) {
     if (ongoing) return ongoing;
 
     return validEvents.find(event =>
-        getEventStart(event).getTime() > now
+        getEventStart(event).toMillis() > now
     ) || null;
 }
 
@@ -568,8 +658,6 @@ function displayStream(event) {
 // Match schedule polling
 // -------------------------
 
-// FIRST may provide a date without a competition start time.
-// Use 8 AM local time as a fallback in that case.
 const DEFAULT_EVENT_START_HOUR = 8;
 
 function getScheduleStart(event) {
@@ -577,15 +665,23 @@ function getScheduleStart(event) {
 
     if (!value) return null;
 
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-        const date = new Date(
-            `${value}T${String(DEFAULT_EVENT_START_HOUR).padStart(2, '0')}:00:00`
+    const timezone = getValidTimezone(event.timezone) || 'UTC';
+
+    if (
+        typeof value === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ) {
+        const start = DateTime.fromISO(
+            `${value}T${String(DEFAULT_EVENT_START_HOUR).padStart(2, '0')}:00:00`,
+            { zone: timezone }
         );
 
-        return Number.isNaN(date.getTime()) ? null : date;
+        return start.isValid
+            ? start.setZone(browserTimezone || 'UTC')
+            : null;
     }
 
-    return parseDate(value);
+    return parseDate(value, timezone);
 }
 
 function getScheduleEnd(event) {
@@ -593,12 +689,22 @@ function getScheduleEnd(event) {
 
     if (!value) return null;
 
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-        const date = new Date(`${value}T23:59:59`);
-        return Number.isNaN(date.getTime()) ? null : date;
+    const timezone = getValidTimezone(event.timezone) || 'UTC';
+
+    if (
+        typeof value === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ) {
+        const end = DateTime.fromISO(value, {
+            zone: timezone
+        }).endOf('day');
+
+        return end.isValid
+            ? end.setZone(browserTimezone || 'UTC')
+            : null;
     }
 
-    return parseDate(value);
+    return parseDate(value, timezone);
 }
 
 function getSchedulePollInterval(event) {
@@ -606,24 +712,20 @@ function getSchedulePollInterval(event) {
 
     if (!start) return 30 * 60 * 1000;
 
-    const difference = start.getTime() - Date.now();
+    const difference = start.toMillis() - Date.now();
 
-    // More than one hour before competition.
     if (difference > 60 * 60 * 1000) {
         return 30 * 60 * 1000;
     }
 
-    // Within one hour before competition.
     if (difference > 0) {
         return 10 * 60 * 1000;
     }
 
-    // First hour after competition starts.
-    if (Date.now() - start.getTime() < 60 * 60 * 1000) {
+    if (Date.now() - start.toMillis() < 60 * 60 * 1000) {
         return 5 * 60 * 1000;
     }
 
-    // One hour or more after competition starts.
     return 2 * 60 * 1000;
 }
 
@@ -639,22 +741,27 @@ function renderScheduleLoading(title, description) {
 
     const panel = createElement('div', 'schedule-wait-state');
     const heading = createElement('strong', 'schedule-wait-title', title);
+
     const detail = createElement(
         'p',
         'muted schedule-wait-description',
         description
     );
 
-    // Original Uiverse.io loader by Admin12121.
     const loaderContainer = createElement(
         'div',
         'schedule-wait-visual'
     );
 
     const loader = document.createElement('div');
-    loader.className = 'schedule-loader';
-    loader.setAttribute('role', 'status');
-    loader.setAttribute('aria-label', 'Checking match schedule');
+
+    loader.className = 'wheel-and-hamster';
+    loader.setAttribute('role', 'img');
+    loader.setAttribute(
+        'aria-label',
+        'Hamster running in a wheel while checking the match schedule'
+    );
+
     loader.innerHTML = `
         <div class="wheel"></div>
         <div class="hamster">
@@ -673,14 +780,9 @@ function renderScheduleLoading(title, description) {
         </div>
         <div class="spoke"></div>
     `;
-    loader.className = 'wheel-and-hamster';
-    loader.setAttribute('role', 'img');
-    loader.setAttribute('aria-label', 'Hamster running in a wheel while checking the match schedule');
-
 
     loaderContainer.append(loader);
 
-    // Animated progress bar.
     const progress = createElement(
         'div',
         'schedule-loading-bar'
@@ -713,8 +815,7 @@ function queueScheduleCheck(eventCode, event) {
 
     const end = getScheduleEnd(event);
 
-    // Stop checking after the event finishes.
-    if (end && Date.now() > end.getTime()) {
+    if (end && Date.now() > end.toMillis()) {
         $('match-schedule').replaceChildren(
             createElement(
                 'p',
@@ -810,6 +911,7 @@ function createElement(tag, className, text) {
 function displayFeaturedEvent(event, updateUrl = true) {
     currentEvent = event;
 
+
     if (updateUrl) {
         const config = readUrlConfig();
 
@@ -822,13 +924,13 @@ function displayFeaturedEvent(event, updateUrl = true) {
     $('event-name').textContent = event.name || event.code;
     $('event-location').textContent = getLocation(event);
     displayDirections(event);
-
-    $('event-start').textContent = formatDate(event.dateStart);
-    $('event-end').textContent = formatDate(event.dateEnd);
+    $('event-start').textContent = formatDate(event.dateStart, event.timezone);
+    $('event-end').textContent = formatDate(event.dateEnd, event.timezone);
+    $('event-timezone').textContent = `Event Timezone: ${event.timezone || 'N/A'}`;
 
     const now = Date.now();
-    const start = getEventStart(event)?.getTime();
-    const end = getEventEnd(event)?.getTime() ?? start;
+    const start = getEventStart(event)?.toMillis();
+    const end = getEventEnd(event)?.toMillis() ?? start;
 
     let status = 'EVENT DATE UNAVAILABLE';
 
@@ -872,7 +974,7 @@ function renderEvents() {
         const dates = createElement(
             'p',
             '',
-            `${formatDate(event.dateStart)} — ${formatDate(event.dateEnd)}`
+            `${formatDate(event.dateStart, event.timezone)} — ${formatDate(event.dateEnd, event.timezone)}`
         );
 
         const location = createElement('p', '', getLocation(event));
@@ -1059,8 +1161,8 @@ function renderMatchCard(match, eventCode, teamNumber) {
 
     const time = createElement(
         'p',
-        'match-time',
-        formatDate(match.startTime)
+        'match-time in ',
+        formatDate(match.startTime, currentEvent?.timezone || 'UTC')
     );
 
     const alliances = createElement('div', 'match-alliances');
@@ -1212,9 +1314,14 @@ async function loadSchedule() {
                     match
                 ])
             ).values()
-        ].sort((a, b) =>
-            new Date(a.startTime) - new Date(b.startTime)
-        );
+        ].sort((a, b) => {
+            const timezone = event.timezone || 'UTC';
+
+            const aTime = parseDate(a.startTime, timezone)?.toMillis() ?? 0;
+            const bTime = parseDate(b.startTime, timezone)?.toMillis() ?? 0;
+
+            return aTime - bTime;
+        });
 
         // No published matches yet: schedule another check.
         if (!uniqueMatches.length) {
@@ -1307,7 +1414,7 @@ async function loadTeam(
                 `${API}/team?teamNumber=${encodeURIComponent(teamNumber)}`
             );
 
-            teamName = teamData.nameShort || teamData.nameFull || null;
+            teamName = teamData.nameFull || teamData.nameShort || null;
 
         } catch (error) {
             console.warn('Unable to retrieve team information:', error);
@@ -1452,6 +1559,7 @@ window.addEventListener('popstate', () => {
 // -------------------------
 
 async function initializeApp() {
+    setBrowserTimezone();
     try {
         // Read the URL before initializing CAPTCHA.
         initialUrlConfig = readUrlConfig();
